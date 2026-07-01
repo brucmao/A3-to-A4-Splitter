@@ -1,0 +1,1004 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>A3 试卷智能 A4 裁切工具</title>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;600;700&display=swap" rel="stylesheet">
+    <!-- PDF.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js"></script>
+    <!-- pdf-lib -->
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <style>
+        :root {
+            --bg-gradient: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            --panel-bg: rgba(30, 41, 59, 0.7);
+            --panel-border: rgba(255, 255, 255, 0.08);
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --accent: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+            --accent-hover: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+            --danger: #ef4444;
+            --success: #10b981;
+            --font-main: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            --font-title: 'Outfit', var(--font-main);
+            --card-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.5);
+            --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: var(--font-main);
+            background: var(--bg-gradient);
+            color: var(--text-primary);
+            min-height: 100vh;
+            padding: 2rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 2.5rem;
+            max-width: 800px;
+        }
+
+        h1 {
+            font-family: var(--font-title);
+            font-size: 2.5rem;
+            font-weight: 700;
+            background: linear-gradient(to right, #a5b4fc, #c084fc);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 0.5rem;
+            letter-spacing: -0.02em;
+        }
+
+        p.subtitle {
+            color: var(--text-secondary);
+            font-size: 1.1rem;
+            line-height: 1.6;
+        }
+
+        /* Container */
+        .container {
+            width: 100%;
+            max-width: 1200px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2rem;
+        }
+
+        /* Upload Area */
+        .upload-card {
+            width: 100%;
+            background: var(--panel-bg);
+            border: 2px dashed rgba(99, 102, 241, 0.3);
+            border-radius: 1.5rem;
+            padding: 3rem 2rem;
+            text-align: center;
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            box-shadow: var(--card-shadow);
+            transition: var(--transition);
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .upload-card:hover {
+            border-color: #8b5cf6;
+            background: rgba(30, 41, 59, 0.85);
+            box-shadow: 0 15px 35px -5px rgba(99, 102, 241, 0.15);
+        }
+
+        .upload-icon {
+            font-size: 3rem;
+            margin-bottom: 1rem;
+            display: inline-block;
+            transition: var(--transition);
+        }
+
+        .upload-card:hover .upload-icon {
+            transform: translateY(-5px);
+        }
+
+        .upload-title {
+            font-size: 1.25rem;
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+        }
+
+        .upload-hint {
+            color: var(--text-secondary);
+            font-size: 0.9rem;
+        }
+
+        #fileInput {
+            display: none;
+        }
+
+        /* Main Workspace */
+        .workspace {
+            display: none;
+            width: 100%;
+            flex-direction: column;
+            gap: 2rem;
+        }
+
+        /* Global Controls Panel */
+        .controls-panel {
+            background: var(--panel-bg);
+            border: 1px solid var(--panel-border);
+            border-radius: 1.25rem;
+            padding: 1.5rem 2rem;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 1.5rem;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            box-shadow: var(--card-shadow);
+        }
+
+        .file-info {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .file-name-tag {
+            background: rgba(99, 102, 241, 0.15);
+            border: 1px solid rgba(99, 102, 241, 0.3);
+            color: #a5b4fc;
+            padding: 0.4rem 0.8rem;
+            border-radius: 0.5rem;
+            font-size: 0.9rem;
+            font-weight: 500;
+            max-width: 300px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .action-group {
+            display: flex;
+            gap: 1rem;
+            align-items: center;
+        }
+
+        .btn {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.75rem;
+            font-weight: 600;
+            font-size: 0.95rem;
+            cursor: pointer;
+            transition: var(--transition);
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
+        }
+
+        .btn:hover {
+            background: var(--accent-hover);
+            transform: translateY(-1px);
+            box-shadow: 0 6px 16px rgba(99, 102, 241, 0.45);
+        }
+
+        .btn:active {
+            transform: translateY(1px);
+        }
+
+        .btn-secondary {
+            background: rgba(255, 255, 255, 0.08);
+            color: var(--text-primary);
+            border: 1px solid var(--panel-border);
+            box-shadow: none;
+        }
+
+        .btn-secondary:hover {
+            background: rgba(255, 255, 255, 0.15);
+            box-shadow: none;
+        }
+
+        /* Pages List Grid */
+        .pages-list {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 2.5rem;
+            width: 100%;
+        }
+
+        /* Page Card */
+        .page-card {
+            background: var(--panel-bg);
+            border: 1px solid var(--panel-border);
+            border-radius: 1.5rem;
+            padding: 2rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            box-shadow: var(--card-shadow);
+            transition: var(--transition);
+        }
+
+        .page-card:hover {
+            border-color: rgba(99, 102, 241, 0.2);
+        }
+
+        .page-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            padding-bottom: 1rem;
+        }
+
+        .page-title {
+            font-size: 1.15rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .page-badge {
+            background: rgba(255, 255, 255, 0.08);
+            padding: 0.2rem 0.5rem;
+            border-radius: 0.25rem;
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+        }
+
+        .page-controls {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .offset-control {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            background: rgba(0, 0, 0, 0.2);
+            padding: 0.25rem 0.5rem;
+            border-radius: 0.5rem;
+            border: 1px solid var(--panel-border);
+        }
+
+        .offset-input {
+            width: 50px;
+            background: transparent;
+            border: none;
+            color: var(--text-primary);
+            font-size: 0.95rem;
+            font-weight: 600;
+            text-align: center;
+            outline: none;
+        }
+
+        /* Remove arrows from number input */
+        .offset-input::-webkit-outer-spin-button,
+        .offset-input::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+
+        .offset-btn {
+            background: rgba(255, 255, 255, 0.05);
+            border: none;
+            color: var(--text-primary);
+            width: 28px;
+            height: 28px;
+            border-radius: 0.25rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            transition: var(--transition);
+        }
+
+        .offset-btn:hover {
+            background: rgba(255, 255, 255, 0.15);
+        }
+
+        .offset-label {
+            color: var(--text-secondary);
+            font-size: 0.9rem;
+        }
+
+        /* Interactive Canvas Preview */
+        .preview-container {
+            position: relative;
+            align-self: center;
+            max-width: 100%;
+            background: #111;
+            border-radius: 0.75rem;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.8);
+            overflow: hidden;
+            user-select: none;
+        }
+
+        .pdf-canvas {
+            display: block;
+            max-width: 100%;
+            height: auto;
+        }
+
+        /* Draggable Splitter Overlay */
+        .splitter-overlay {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: 50%;
+            width: 4px;
+            background: var(--danger);
+            cursor: ew-resize;
+            transform: translateX(-50%);
+            box-shadow: 0 0 10px var(--danger);
+            z-index: 10;
+            transition: background-color 0.2s;
+        }
+
+        .splitter-overlay::after {
+            content: "↔";
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 32px;
+            height: 32px;
+            background: var(--danger);
+            color: white;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.1rem;
+            font-weight: bold;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.5);
+            pointer-events: none;
+            transition: transform 0.2s;
+        }
+
+        .splitter-overlay:hover, .splitter-overlay.dragging {
+            background: #f87171;
+            width: 6px;
+        }
+
+        .splitter-overlay:hover::after, .splitter-overlay.dragging::after {
+            transform: translate(-50%, -50%) scale(1.1);
+            background: #f87171;
+        }
+
+        /* Left/Right Column Overlay Indicator */
+        .column-indicator {
+            position: absolute;
+            top: 10px;
+            padding: 0.4rem 0.8rem;
+            border-radius: 0.35rem;
+            font-size: 0.8rem;
+            font-weight: 600;
+            background: rgba(0, 0, 0, 0.6);
+            color: white;
+            pointer-events: none;
+            backdrop-filter: blur(4px);
+        }
+
+        .indicator-left {
+            left: 10px;
+            border-left: 3px solid var(--accent);
+        }
+
+        .indicator-right {
+            right: 10px;
+            border-right: 3px solid var(--accent);
+        }
+
+        /* Loading Spinner Overlay */
+        .loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(8px);
+            z-index: 1000;
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 1.5rem;
+        }
+
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 4px solid rgba(255, 255, 255, 0.1);
+            border-top-color: #8b5cf6;
+            border-radius: 50%;
+            animation: spin 1s infinite linear;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .loading-text {
+            font-size: 1.25rem;
+            font-weight: 500;
+            color: var(--text-primary);
+        }
+
+        /* Responsive Design */
+        @media (max-width: 768px) {
+            body {
+                padding: 1rem;
+            }
+            .controls-panel {
+                flex-direction: column;
+                align-items: stretch;
+            }
+            .action-group {
+                justify-content: space-between;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>A3 试卷智能 A4 裁切工具</h1>
+        <p class="subtitle">通过智能字符间距检测，自动避开试卷文字。支持拖拽微调切分线，实现多页 PDF 一键批量裁切，完全本地运行，安全快速。</p>
+    </header>
+
+    <div class="container">
+        <!-- Drag and Drop Box -->
+        <div class="upload-card" id="dropZone">
+            <span class="upload-icon">📄</span>
+            <div class="upload-title">选择或拖拽您的 A3 试卷 PDF 到这里</div>
+            <div class="upload-hint">支持多页 landscape (横向) A3 试卷裁切成 portrait (纵向) A4 页面</div>
+            <input type="file" id="fileInput" accept="application/pdf">
+        </div>
+
+        <!-- Workspace (shown after loading PDF) -->
+        <div class="workspace" id="workspace">
+            <div class="controls-panel">
+                <div class="file-info">
+                    <span style="font-weight:600;">当前文件:</span>
+                    <span class="file-name-tag" id="fileNameDisplay">能力测试卷1.pdf</span>
+                </div>
+                <div class="action-group">
+                    <button class="btn btn-secondary" id="btnAutoAll">🤖 一键智能对齐所有页面</button>
+                    <button class="btn" id="btnExport">💾 导出为 A4 PDF</button>
+                </div>
+            </div>
+
+            <!-- List of Pages -->
+            <div class="pages-list" id="pagesList">
+                <!-- Page cards will be dynamically injected here -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Loading Screen -->
+    <div class="loading-overlay" id="loadingOverlay">
+        <div class="spinner"></div>
+        <div class="loading-text" id="loadingText">正在读取 PDF 页面...</div>
+    </div>
+
+    <script>
+        // Set worker path for pdf.js
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.worker.min.js';
+
+        // DOM elements
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        const workspace = document.getElementById('workspace');
+        const pagesList = document.getElementById('pagesList');
+        const fileNameDisplay = document.getElementById('fileNameDisplay');
+        const btnExport = document.getElementById('btnExport');
+        const btnAutoAll = document.getElementById('btnAutoAll');
+        const loadingOverlay = document.getElementById('loadingOverlay');
+        const loadingText = document.getElementById('loadingText');
+
+        // State variables
+        let pdfDoc = null;
+        let pdfBytes = null;
+        let originalFileName = "";
+        let pagesData = []; // Array of { pageNum, width, height, scale, shiftX (in PDF points), autoShiftX }
+
+        // Setup drop zone click to trigger file browser
+        dropZone.addEventListener('click', () => fileInput.click());
+
+        // File Drag & Drop Handlers
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.style.borderColor = "#8b5cf6";
+            dropZone.style.background = "rgba(99, 102, 241, 0.1)";
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.style.borderColor = "rgba(99, 102, 241, 0.3)";
+            dropZone.style.background = "var(--panel-bg)";
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.style.borderColor = "rgba(99, 102, 241, 0.3)";
+            dropZone.style.background = "var(--panel-bg)";
+            if (e.dataTransfer.files.length > 0) {
+                handleFile(e.dataTransfer.files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleFile(e.target.files[0]);
+            }
+        });
+
+        // Show/Hide Loading
+        function showLoading(text) {
+            loadingText.innerText = text;
+            loadingOverlay.style.display = 'flex';
+        }
+
+        function hideLoading() {
+            loadingOverlay.style.display = 'none';
+        }
+
+        // File reader
+        async function handleFile(file) {
+            if (file.type !== 'application/pdf') {
+                alert('请上传 PDF 格式的文件！');
+                return;
+            }
+
+            originalFileName = file.name;
+            showLoading("读取 PDF 文件中...");
+
+            try {
+                const reader = new FileReader();
+                reader.onload = async function() {
+                    const buffer = this.result;
+                    // Keep a clean copy of pdfBytes for pdf-lib
+                    pdfBytes = new Uint8Array(buffer.slice(0));
+                    
+                    // Pass a separate copy to pdf.js to prevent worker transfer from detaching our main buffer
+                    const pdfBytesForPdfJs = new Uint8Array(buffer);
+                    const loadingTask = pdfjsLib.getDocument({ data: pdfBytesForPdfJs });
+                    pdfDoc = await loadingTask.promise;
+                    
+                    fileNameDisplay.innerText = originalFileName;
+                    dropZone.style.display = 'none';
+                    workspace.style.display = 'flex';
+                    
+                    await loadWorkspace();
+                };
+                reader.readAsArrayBuffer(file);
+            } catch (err) {
+                console.error(err);
+                alert("读取 PDF 文件失败: " + err.message);
+                hideLoading();
+            }
+        }
+
+        // Render Workspace
+        async function loadWorkspace() {
+            showLoading("正在解析 PDF 字符坐标...");
+            pagesList.innerHTML = '';
+            pagesData = [];
+
+            const numPages = pdfDoc.numPages;
+
+            for (let i = 1; i <= numPages; i++) {
+                showLoading(`正在加载第 ${i} / ${numPages} 页...`);
+                const page = await pdfDoc.getPage(i);
+                const viewport = page.getViewport({ scale: 1.0 });
+                const width = viewport.width;
+                const height = viewport.height;
+                const isLandscape = width > height;
+
+                // Try to auto-detect split-line shift
+                let autoShift = 0;
+                if (isLandscape) {
+                    autoShift = await detectOptimalShift(page, width, height);
+                }
+
+                pagesData.push({
+                    pageNum: i,
+                    width: width,
+                    height: height,
+                    isLandscape: isLandscape,
+                    shiftX: autoShift, // start with auto-detected shift
+                    autoShiftX: autoShift
+                });
+
+                // Render page card
+                await renderPageCard(page, i, autoShift);
+            }
+
+            hideLoading();
+        }
+
+        // Detect the optimal split x offset using character text boxes
+        async function detectOptimalShift(page, width, height) {
+            const textContent = await page.getTextContent();
+            const center = width / 2;
+            const searchMin = center - 120;
+            const searchMax = center + 120;
+
+            const occupiedIntervals = [];
+
+            for (const item of textContent.items) {
+                if (!item.str.trim()) continue;
+
+                // item.transform gives: [scaleX, skewY, skewX, scaleY, translateX, translateY]
+                const x0 = item.transform[4];
+                const x1 = x0 + item.width;
+                const y = item.transform[5];
+
+                // Ignore header/footer content outside 80pt padding (e.g. page numbers)
+                if (y > 80 && y < height - 80) {
+                    if (x0 < searchMax && x1 > searchMin) {
+                        occupiedIntervals.push([x0, x1]);
+                    }
+                }
+            }
+
+            if (occupiedIntervals.length === 0) return 0;
+
+            // Merge overlapping intervals
+            occupiedIntervals.sort((a, b) => a[0] - b[0]);
+            const merged = [];
+            for (const [start, end] of occupiedIntervals) {
+                if (merged.length === 0 || merged[merged.length - 1][1] < start) {
+                    merged.push([start, end]);
+                } else {
+                    merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], end);
+                }
+            }
+
+            // Find gaps in [searchMin, searchMax]
+            const gaps = [];
+            let currentX = searchMin;
+            for (const [start, end] of merged) {
+                if (start > currentX) {
+                    gaps.push([currentX, start]);
+                }
+                currentX = Math.max(currentX, end);
+            }
+            if (currentX < searchMax) {
+                gaps.push([currentX, searchMax]);
+            }
+
+            // Choose the best gap (widest, closest to center)
+            let bestGap = null;
+            let bestScore = -1;
+            for (const [gStart, gEnd] of gaps) {
+                const gWidth = gEnd - gStart;
+                const gCenter = (gStart + gEnd) / 2;
+                const distanceToCenter = Math.abs(gCenter - center);
+                // Score formula: width - 0.5 * distance
+                const score = gWidth - 0.5 * distanceToCenter;
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestGap = [gStart, gEnd];
+                }
+            }
+
+            if (bestGap) {
+                const splitX = (bestGap[0] + bestGap[1]) / 2;
+                const shift = splitX - center;
+                return Math.round(shift);
+            }
+
+            return 0;
+        }
+
+        // Render individual page card in UI
+        async function renderPageCard(page, pageNum, initialShift) {
+            const pageData = pagesData[pageNum - 1];
+            const isLandscape = pageData.isLandscape;
+
+            const card = document.createElement('div');
+            card.className = 'page-card';
+            card.id = `page-card-${pageNum}`;
+
+            // Create header
+            const header = document.createElement('div');
+            header.className = 'page-header';
+
+            const title = document.createElement('div');
+            title.className = 'page-title';
+            title.innerHTML = `<span>第 ${pageNum} 页</span> <span class="page-badge">${isLandscape ? 'A3 横向试卷' : '纵向页面 (保留)'}</span>`;
+            header.appendChild(title);
+
+            if (isLandscape) {
+                const controls = document.createElement('div');
+                controls.className = 'page-controls';
+
+                const label = document.createElement('span');
+                label.className = 'offset-label';
+                label.innerText = '切分线微调偏移 (汉字距离):';
+                controls.appendChild(label);
+
+                const controlGroup = document.createElement('div');
+                controlGroup.className = 'offset-control';
+
+                const btnDec = document.createElement('button');
+                btnDec.className = 'offset-btn';
+                btnDec.innerText = '-';
+                btnDec.onclick = () => adjustShift(pageNum, -12); // approx 1 char = 12pt
+
+                const input = document.createElement('input');
+                input.type = 'number';
+                input.className = 'offset-input';
+                input.value = Math.round(initialShift / 12); // convert points to approximate characters
+                input.id = `offset-input-${pageNum}`;
+                input.onchange = (e) => setShiftFromInput(pageNum, parseFloat(e.target.value) || 0);
+
+                const btnInc = document.createElement('button');
+                btnInc.className = 'offset-btn';
+                btnInc.innerText = '+';
+                btnInc.onclick = () => adjustShift(pageNum, 12);
+
+                controlGroup.appendChild(btnDec);
+                controlGroup.appendChild(input);
+                controlGroup.appendChild(btnInc);
+                controls.appendChild(controlGroup);
+                header.appendChild(controls);
+            }
+
+            card.appendChild(header);
+
+            // Create Canvas Preview Area
+            const previewContainer = document.createElement('div');
+            previewContainer.className = 'preview-container';
+            previewContainer.id = `preview-container-${pageNum}`;
+
+            const canvas = document.createElement('canvas');
+            canvas.className = 'pdf-canvas';
+            canvas.id = `canvas-${pageNum}`;
+            previewContainer.appendChild(canvas);
+
+            // Render PDF content onto canvas
+            const scale = 1.2; // Render with reasonable sharpness
+            const viewport = page.getViewport({ scale: scale });
+            canvas.width = viewport.width;
+            canvas.height = viewport.height;
+
+            const renderContext = {
+                canvasContext: canvas.getContext('2d'),
+                viewport: viewport
+            };
+            await page.render(renderContext).promise;
+
+            // If landscape, overlay draggable splitter line
+            if (isLandscape) {
+                // Add column labels
+                const labelLeft = document.createElement('div');
+                labelLeft.className = 'column-indicator indicator-left';
+                labelLeft.innerText = `左半版 - 将保存为 A4 第 ${(pageNum * 2) - 1} 页`;
+                previewContainer.appendChild(labelLeft);
+
+                const labelRight = document.createElement('div');
+                labelRight.className = 'column-indicator indicator-right';
+                labelRight.innerText = `右半版 - 将保存为 A4 第 ${pageNum * 2} 页`;
+                previewContainer.appendChild(labelRight);
+
+                // Add draggable splitter
+                const splitter = document.createElement('div');
+                splitter.className = 'splitter-overlay';
+                splitter.id = `splitter-${pageNum}`;
+                
+                // Position splitter according to initialShift
+                const centerPercent = 50;
+                const shiftPercent = (initialShift / pageData.width) * 100;
+                splitter.style.left = `${centerPercent + shiftPercent}%`;
+
+                // Set drag handlers
+                setupDragHandler(splitter, previewContainer, pageNum, canvas.width / scale);
+                
+                previewContainer.appendChild(splitter);
+            }
+
+            card.appendChild(previewContainer);
+            pagesList.appendChild(card);
+        }
+
+        // Setup dragging logic
+        function setupDragHandler(splitter, container, pageNum, pdfWidthPoints) {
+            let isDragging = false;
+
+            function onStart(e) {
+                isDragging = true;
+                splitter.classList.add('dragging');
+                e.preventDefault();
+            }
+
+            function onMove(e) {
+                if (!isDragging) return;
+
+                const rect = container.getBoundingClientRect();
+                let clientX = e.clientX;
+                if (e.touches && e.touches.length > 0) {
+                    clientX = e.touches[0].clientX;
+                }
+
+                // Calculate relative position (0.0 to 1.0)
+                let relativeX = (clientX - rect.left) / rect.width;
+                // Clamp between 20% and 80%
+                relativeX = Math.max(0.2, Math.min(0.8, relativeX));
+
+                // Position splitter in DOM
+                splitter.style.left = `${relativeX * 100}%`;
+
+                // Convert back to shift in PDF points
+                const center = pdfWidthPoints / 2;
+                const currentXPoints = relativeX * pdfWidthPoints;
+                const shiftPoints = currentXPoints - center;
+
+                // Update state
+                pagesData[pageNum - 1].shiftX = shiftPoints;
+
+                // Update input control value (1 char ≈ 12 points)
+                const input = document.getElementById(`offset-input-${pageNum}`);
+                if (input) {
+                    input.value = (shiftPoints / 12).toFixed(1);
+                }
+            }
+
+            function onEnd() {
+                if (isDragging) {
+                    isDragging = false;
+                    splitter.classList.remove('dragging');
+                }
+            }
+
+            splitter.addEventListener('mousedown', onStart);
+            splitter.addEventListener('touchstart', onStart, { passive: true });
+
+            window.addEventListener('mousemove', onMove);
+            window.addEventListener('touchmove', onMove, { passive: false });
+
+            window.addEventListener('mouseup', onEnd);
+            window.addEventListener('touchend', onEnd);
+        }
+
+        // Adjust shift via buttons +/-
+        function adjustShift(pageNum, deltaPoints) {
+            const pageData = pagesData[pageNum - 1];
+            pageData.shiftX = Math.max(-pageData.width / 4, Math.min(pageData.width / 4, pageData.shiftX + deltaPoints));
+            
+            // Update input control value
+            const input = document.getElementById(`offset-input-${pageNum}`);
+            if (input) {
+                input.value = (pageData.shiftX / 12).toFixed(1);
+            }
+
+            // Update splitter position in DOM
+            updateSplitterDOM(pageNum);
+        }
+
+        // Set shift directly from number input
+        function setShiftFromInput(pageNum, valChars) {
+            const pageData = pagesData[pageNum - 1];
+            const shiftPoints = valChars * 12; // 1 char ≈ 12pt
+            pageData.shiftX = Math.max(-pageData.width / 4, Math.min(pageData.width / 4, shiftPoints));
+
+            updateSplitterDOM(pageNum);
+        }
+
+        // Update splitter position on UI
+        function updateSplitterDOM(pageNum) {
+            const pageData = pagesData[pageNum - 1];
+            const splitter = document.getElementById(`splitter-${pageNum}`);
+            if (splitter) {
+                const centerPercent = 50;
+                const shiftPercent = (pageData.shiftX / pageData.width) * 100;
+                splitter.style.left = `${centerPercent + shiftPercent}%`;
+            }
+        }
+
+        // Reset all shifts to auto-detected optimal values
+        btnAutoAll.addEventListener('click', () => {
+            pagesData.forEach((pageData, index) => {
+                if (pageData.isLandscape) {
+                    pageData.shiftX = pageData.autoShiftX;
+                    const pageNum = index + 1;
+                    const input = document.getElementById(`offset-input-${pageNum}`);
+                    if (input) {
+                        input.value = (pageData.autoShiftX / 12).toFixed(1);
+                    }
+                    updateSplitterDOM(pageNum);
+                }
+            });
+        });
+
+        // PDF-LIB: Export the cropped PDF
+        btnExport.addEventListener('click', async () => {
+            if (!pdfBytes) return;
+
+            showLoading("正在裁剪并打包 PDF，请稍候...");
+
+            try {
+                // Load original PDF bytes with pdf-lib
+                const srcPdfDoc = await PDFLib.PDFDocument.load(pdfBytes);
+                const outPdfDoc = await PDFLib.PDFDocument.create();
+
+                const srcPages = srcPdfDoc.getPages();
+                
+                for (let i = 0; i < srcPages.length; i++) {
+                    const srcPage = srcPages[i];
+                    const pageData = pagesData[i];
+                    const { width, height } = srcPage.getSize();
+
+                    if (pageData.isLandscape) {
+                        // Calculate split X position
+                        const center = width / 2;
+                        // Use the exact shiftX stored in state
+                        const splitX = center + pageData.shiftX;
+
+                        // Left half (Page A)
+                        const [leftPage] = await outPdfDoc.copyPages(srcPdfDoc, [i]);
+                        leftPage.setCropBox(0, 0, splitX, height);
+                        leftPage.setMediaBox(0, 0, splitX, height);
+                        outPdfDoc.addPage(leftPage);
+
+                        // Right half (Page B)
+                        const [rightPage] = await outPdfDoc.copyPages(srcPdfDoc, [i]);
+                        rightPage.setCropBox(splitX, 0, width - splitX, height);
+                        rightPage.setMediaBox(splitX, 0, width - splitX, height);
+                        outPdfDoc.addPage(rightPage);
+                    } else {
+                        // Keep portrait pages as is
+                        const [copiedPage] = await outPdfDoc.copyPages(srcPdfDoc, [i]);
+                        outPdfDoc.addPage(copiedPage);
+                    }
+                }
+
+                // Serialize the PDFDoc to bytes
+                const outPdfBytes = await outPdfDoc.save();
+
+                // Trigger browser download
+                const blob = new Blob([outPdfBytes], { type: 'application/pdf' });
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(blob);
+                
+                const baseName = originalFileName.substring(0, originalFileName.lastIndexOf('.')) || originalFileName;
+                link.download = `${baseName}_A4_智能裁切.pdf`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+
+                hideLoading();
+            } catch (err) {
+                console.error(err);
+                alert("导出 A4 PDF 失败: " + err.message);
+                hideLoading();
+            }
+        });
+    </script>
+</body>
+</html>
